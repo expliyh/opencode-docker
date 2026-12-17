@@ -1,0 +1,10 @@
+.git
+.github
+.gitignore
+*.md
+LICENSE
+compose.yaml
+.env
+.env.example
+workspace
+scripts
