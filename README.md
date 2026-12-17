@@ -3,7 +3,7 @@
 [![Build OpenCode Docker image](https://github.com/expliyh/opencode-docker/actions/workflows/docker.yml/badge.svg)](https://github.com/expliyh/opencode-docker/actions/workflows/docker.yml)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 
-自动跟踪 [OpenCode](https://github.com/anomalyco/opencode) 上游稳定版，构建并推送多架构（`linux/amd64`、`linux/arm64`）Docker 镜像的仓库。镜像默认以无头服务器（`opencode serve`）方式运行，发布在 GitHub Container Registry：
+自动跟踪 [OpenCode](https://github.com/anomalyco/opencode) 上游稳定版，基于 Debian 13（trixie）构建并推送多架构（`linux/amd64`、`linux/arm64`）Docker 镜像的仓库。镜像默认以无头服务器（`opencode serve`）方式运行，发布在 GitHub Container Registry：
 
 ```text
 ghcr.io/expliyh/opencode-docker
@@ -16,7 +16,7 @@ ghcr.io/expliyh/opencode-docker
 
 - **默认无头服务器**：容器不带参数启动时自动执行 `opencode serve --hostname 0.0.0.0 --port 4096` 并声明暴露 `4096` 端口，适合直接部署为常驻服务。
 - **自动跟踪新版本**：定时读取 npm 上 `@opencode/cli` 的 `latest` 版本，并校验对应的 GitHub Release 及必需资产。
-- **多架构**：一次构建同时发布 `linux/amd64` 和 `linux/arm64`；amd64 使用 `baseline-musl` 二进制以兼容较老的 CPU，arm64 使用 `arm64-musl` 二进制。
+- **多架构**：一次构建同时发布 `linux/amd64` 和 `linux/arm64`；基于 Debian 13 的 glibc 环境，amd64 使用 `baseline` 二进制以兼容较老的 CPU，arm64 使用 `arm64` 二进制。
 - **完整性校验**：下载上游二进制后，使用 Release 中的 `SHA256SUMS` 校验通过才会打包。
 - **开箱即用的工具**：除 OpenCode 外，还包含 `git`、`gh`、`bash`、`curl`、`openssh-client`、`ripgrep`、`jq`、`nodejs`/`npm`、`python3` 等常用开发工具。
 - **发布前冒烟测试**：先构建 amd64 镜像并检查版本、工具、`--help` 以及默认无头服务器能否正常启动并响应请求，通过后才推送多架构镜像。
@@ -103,10 +103,10 @@ docker run --rm -p 8080:8080 ghcr.io/expliyh/opencode-docker:latest \
 
 | 类别 | 内容 |
 | --- | --- |
-| 基础系统 | Alpine Linux 3.24 |
+| 基础系统 | Debian 13（trixie）slim，glibc |
 | 主程序 | 上游官方发布的 OpenCode 二进制（`/usr/local/bin/opencode`） |
-| 运行时依赖 | `libgcc`、`libstdc++`、`ripgrep`（供 Bun 编译的二进制和搜索工具使用） |
-| 开发工具 | `bash`、`git`、`github-cli`、`curl`、`openssh-client`、`jq`、`less`、`nodejs`、`npm`、`python3`、`ca-certificates` |
+| 运行时依赖 | `libgcc-s1`、`libstdc++6`、`ripgrep`（供 Bun 编译的二进制和搜索工具使用） |
+| 开发工具 | `bash`、`git`、`gh`（GitHub CLI）、`curl`、`openssh-client`、`jq`、`less`、`nodejs`、`npm`、`python3`、`ca-certificates` |
 | 进程管理 | `tini`，作为 PID 1 回收僵尸进程并转发信号 |
 
 镜像入口点为 `tini -- /usr/local/bin/docker-entrypoint.sh`，并声明了 `EXPOSE 4096`：
@@ -206,7 +206,7 @@ REQUESTED_VERSION=2.5.1 bash scripts/resolve-version.sh
 ```text
 .
 ├── .github/workflows/docker.yml   # 定时检查、测试、多架构构建与发布
-├── Dockerfile                     # Alpine + 上游 OpenCode 二进制
+├── Dockerfile                     # Debian 13 + 上游 OpenCode 二进制
 ├── docker-entrypoint.sh           # 默认启动无头服务器，支持 tui 快捷参数
 ├── compose.yaml                   # 使用默认无头模式的 Compose 示例
 ├── .env.example                   # Compose 环境变量示例
@@ -222,12 +222,12 @@ REQUESTED_VERSION=2.5.1 bash scripts/resolve-version.sh
 
 - **如何进入交互式 TUI**：在镜像名后加 `tui` 并带 `-it`，例如 `docker run -it --rm ghcr.io/expliyh/opencode-docker:latest tui`。
 - **拉取镜像返回 `unauthorized` 或 `denied`**：确认 GHCR 包已设为 Public；如果是私有包，先执行 `echo "$GH_TOKEN" | docker login ghcr.io -u <用户名> --password-stdin`。
-- **上游改了二进制资产名导致构建失败**：`scripts/resolve-version.sh` 会提前检查 `SHA256SUMS`、`opencode-linux-x64-baseline-musl.tar.gz`、`opencode-linux-arm64-musl.tar.gz`，错误信息会列出缺失的资产，按上游新命名更新脚本和 `Dockerfile` 即可。
-- **需要额外工具**：在 `Dockerfile` 的 `apk add --no-cache` 列表中追加 Alpine 包，提交后工作流会自动重建并覆盖 `latest`。
+- **上游改了二进制资产名导致构建失败**：`scripts/resolve-version.sh` 会提前检查 `SHA256SUMS`、`opencode-linux-x64-baseline.tar.gz`、`opencode-linux-arm64.tar.gz`，错误信息会列出缺失的资产，按上游新命名更新脚本和 `Dockerfile` 即可。
+- **需要额外工具**：在 `Dockerfile` 的 `apt-get install` 列表中追加 Debian 包名，提交后工作流会自动重建并覆盖 `latest`。
 - **GHCR 包名**：工作流使用 `ghcr.io/<owner>/<repo>`，即包名与本仓库同名；重命名仓库后包名也会随之变化。
 
 ## 许可证
 
 - 本仓库的构建脚本、工作流和文档：**GNU Affero General Public License v3.0 only（AGPL-3.0-only）**，见 [LICENSE](LICENSE)。
 - OpenCode 及其二进制：MIT License，版权归 Anomaly 及贡献者所有，见 [anomalyco/opencode](https://github.com/anomalyco/opencode)。
-- 镜像中包含的 Alpine 软件包遵循各自的许可证。
+- 镜像中包含的 Debian 软件包遵循各自的许可证。

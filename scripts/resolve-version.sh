@@ -16,8 +16,8 @@ UPSTREAM_REPO="${UPSTREAM_REPO:-anomalyco/opencode}"
 NPM_METADATA_URL="https://registry.npmjs.org/@opencode%2fcli"
 REQUIRED_ASSETS=(
   "SHA256SUMS"
-  "opencode-linux-x64-baseline-musl.tar.gz"
-  "opencode-linux-arm64-musl.tar.gz"
+  "opencode-linux-x64-baseline.tar.gz"
+  "opencode-linux-arm64.tar.gz"
 )
 
 fail() {
