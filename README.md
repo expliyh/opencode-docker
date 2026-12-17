@@ -108,7 +108,7 @@ docker run --rm -p 8080:8080 ghcr.io/expliyh/opencode-docker:latest \
 | 基础系统 | 官方 `debian:13-slim`（trixie，glibc），由 `ARG DEBIAN_VERSION=13` 控制 |
 | 主程序 | 上游官方发布的 OpenCode 二进制（`/usr/local/bin/opencode`） |
 | Node.js 环境 | 从 nodejs.org 官方发布包安装的最新 LTS Node.js 与 npm（当前 Node.js 26.15.0 / npm 11.21.3） |
-| 运行时依赖 | `libgcc-s1`、`libstdc++6`、`ripgrep`（供 Bun 编译的二进制和搜索工具使用） |
+| 运行时依赖 | `libatomic1`、`libgcc-s1`、`libstdc++6`、`ripgrep`（供 Node.js、Bun 编译的二进制和搜索工具使用） |
 | 开发工具 | `bash`、`git`、`gh`（GitHub CLI）、`curl`、`openssh-client`、`jq`、`less`、`python3`、`ca-certificates`、`xz-utils` |
 | 进程管理 | `tini`，作为 PID 1 回收僵尸进程并转发信号 |
 

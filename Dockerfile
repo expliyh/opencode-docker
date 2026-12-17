@@ -41,6 +41,7 @@ RUN set -eux; \
       git \
       jq \
       less \
+      libatomic1 \
       libgcc-s1 \
       libstdc++6 \
       openssh-client \
