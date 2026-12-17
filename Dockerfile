@@ -4,14 +4,18 @@
 # Community image for OpenCode (https://github.com/anomalyco/opencode).
 # Use the official Debian 13 (trixie) slim image and install every dependency in
 # this Dockerfile so the toolchain can be upgraded or extended independently.
-ARG DEBIAN_VERSION=13
-ARG PYTHON_VERSION=3.15.3
-ARG PYTHON_BUILD=20261215
+#
+# Versions and apt package lists come from deps.toml. Use scripts/build.sh for
+# local builds; CI reads deps.toml with scripts/load-deps.py and passes these
+# values as build arguments.
+ARG DEBIAN_VERSION
 FROM debian:${DEBIAN_VERSION}-slim
 
+ARG NODE_VERSION
 ARG PYTHON_VERSION
 ARG PYTHON_BUILD
-ARG NODE_VERSION=lts
+ARG BASE_PACKAGES
+ARG JDK_PACKAGES
 ARG OPENCODE_VERSION
 ARG TARGETARCH
 ARG IMAGE_SOURCE=https://github.com/expliyh/opencode-docker
@@ -37,22 +41,10 @@ ENV BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 \
 # only replaces its own layer instead of re-downloading this one.
 # hadolint ignore=DL3008
 RUN set -eux; \
+    test -n "${BASE_PACKAGES}" || { echo "BASE_PACKAGES build-arg is required" >&2; exit 1; }; \
     apt-get update; \
-    apt-get install -y --no-install-recommends \
-      bash \
-      ca-certificates \
-      curl \
-      gh \
-      git \
-      jq \
-      less \
-      libatomic1 \
-      libgcc-s1 \
-      libstdc++6 \
-      openssh-client \
-      ripgrep \
-      tini \
-      xz-utils; \
+    set -- ${BASE_PACKAGES}; \
+    apt-get install -y --no-install-recommends "$@"; \
     rm -rf /var/lib/apt/lists/*; \
     mkdir -p \
       /workspace \
@@ -61,13 +53,14 @@ RUN set -eux; \
       /root/.local/state/opencode \
       /root/.cache/opencode
 
-# Layer: OpenJDK 25 LTS. A JDK upgrade only replaces this layer, not the base
-# tools, Python, Node.js or OpenCode layers below/above it.
+# Layer: OpenJDK. A JDK upgrade only replaces this layer, not the base tools,
+# Python, Node.js or OpenCode layers below/above it.
 # hadolint ignore=DL3008
 RUN set -eux; \
+    test -n "${JDK_PACKAGES}" || { echo "JDK_PACKAGES build-arg is required" >&2; exit 1; }; \
     apt-get update; \
-    apt-get install -y --no-install-recommends \
-      openjdk-25-jdk-headless; \
+    set -- ${JDK_PACKAGES}; \
+    apt-get install -y --no-install-recommends "$@"; \
     rm -rf /var/lib/apt/lists/*
 
 # Bash is installed above; use it with pipefail for the remaining build steps.
@@ -77,6 +70,7 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # the official python.org source) into /opt/python and expose it on PATH.
 # PYTHON_VERSION is the CPython version; PYTHON_BUILD is the python-build-standalone
 # release tag that contains the matching prebuilt archive for both architectures.
+# Both values come from deps.toml.
 # hadolint ignore=DL3003
 RUN set -eux; \
     printf '%s\n' "${PYTHON_VERSION}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { \

@@ -93,19 +93,20 @@ docker run -it --rm \
 ## 本地构建与维护
 
 ```bash
-docker buildx build \
-  --platform linux/amd64 \
-  --build-arg OPENCODE_VERSION=2.6.0 \
-  -t opencode-docker:2.6.0 \
-  --load .
-
-bash scripts/smoke-test.sh opencode-docker:2.6.0 2.6.0
+bash scripts/build.sh          # 使用最新稳定版 OpenCode
+bash scripts/build.sh 2.6.0    # 指定 OpenCode 版本
 ```
 
-- 工具或 JDK：修改 `Dockerfile` 中的 `apt-get install` 列表。
-- Node.js：调整 `NODE_VERSION`，默认 `lts` 会在构建时解析最新 LTS。
-- Python：同时调整 `PYTHON_VERSION` 和 `PYTHON_BUILD`，使其对应 [python-build-standalone](https://github.com/astral-sh/python-build-standalone/releases) 中包含对应资产的 release。
-- 提交到 `main` 后，工作流会自动重建并更新 `latest` 等标签。
+`scripts/build.sh` 会读取 [`deps.toml`](deps.toml)，校验上游 Release 后构建 `linux/amd64` 镜像并运行冒烟测试；本地需要 Python 3.11+ 解析 TOML。
+
+可调版本和安装包统一放在 [`deps.toml`](deps.toml)：
+
+- `[base].debian`：Debian 基础镜像版本
+- `[node].version`：`lts` 或具体 Node.js 版本
+- `[python].version` / `[python].build`：Python 版本与对应的 [python-build-standalone](https://github.com/astral-sh/python-build-standalone/releases) release
+- `[packages].base` / `[packages].jdk`：apt 安装的工具与 JDK 包列表
+
+修改 `deps.toml` 并提交到 `main` 后，工作流会自动重建并更新 `latest` 等标签。
 
 ## 许可证
 

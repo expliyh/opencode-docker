@@ -21,6 +21,7 @@ on:
     branches: [main]
     paths:
       - "Dockerfile"
+      - "deps.toml"
       - ".dockerignore"
       - "docker-entrypoint.sh"
       - ".github/workflows/docker.yml"
@@ -28,6 +29,7 @@ on:
   pull_request:
     paths:
       - "Dockerfile"
+      - "deps.toml"
       - ".dockerignore"
       - "docker-entrypoint.sh"
       - ".github/workflows/docker.yml"
@@ -147,6 +149,10 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Load dependency settings
+        id: deps
+        run: python3 scripts/load-deps.py
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -158,6 +164,12 @@ jobs:
           platforms: linux/amd64
           tags: opencode-docker:test
           build-args: |
+            DEBIAN_VERSION=${{ steps.deps.outputs.debian_version }}
+            NODE_VERSION=${{ steps.deps.outputs.node_version }}
+            PYTHON_VERSION=${{ steps.deps.outputs.python_version }}
+            PYTHON_BUILD=${{ steps.deps.outputs.python_build }}
+            BASE_PACKAGES=${{ steps.deps.outputs.base_packages }}
+            JDK_PACKAGES=${{ steps.deps.outputs.jdk_packages }}
             OPENCODE_VERSION=${{ needs.resolve.outputs.version }}
             IMAGE_SOURCE=https://github.com/${{ github.repository }}
             REVISION=${{ github.sha }}
@@ -184,6 +196,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Load dependency settings
+        id: deps
+        run: python3 scripts/load-deps.py
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
@@ -226,6 +242,12 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
+            DEBIAN_VERSION=${{ steps.deps.outputs.debian_version }}
+            NODE_VERSION=${{ steps.deps.outputs.node_version }}
+            PYTHON_VERSION=${{ steps.deps.outputs.python_version }}
+            PYTHON_BUILD=${{ steps.deps.outputs.python_build }}
+            BASE_PACKAGES=${{ steps.deps.outputs.base_packages }}
+            JDK_PACKAGES=${{ steps.deps.outputs.jdk_packages }}
             OPENCODE_VERSION=${{ needs.resolve.outputs.version }}
             IMAGE_SOURCE=https://github.com/${{ github.repository }}
             REVISION=${{ github.sha }}
