@@ -17,6 +17,7 @@ ghcr.io/expliyh/opencode-docker
 - **默认无头服务器**：容器不带参数启动时自动执行 `opencode serve --hostname 0.0.0.0 --port 4096` 并声明暴露 `4096` 端口，适合直接部署为常驻服务。
 - **自动跟踪新版本**：定时读取 npm 上 `@opencode/cli` 的 `latest` 版本，并校验对应的 GitHub Release 及必需资产。
 - **官方 Debian 基础镜像**：最终镜像直接使用 `debian:13-slim`，不依赖第三方衍生基础镜像；所有工具都在本仓库的 `Dockerfile` 中显式安装，后续升级或增删依赖只需修改 `apt-get install` 列表或构建参数。
+- **按软件分层**：系统工具、OpenJDK、Python、Node.js、OpenCode 和入口脚本分别位于独立的镜像层；升级某一项时只重新下载变化的那一层，其余层复用本地已有数据。
 - **最新 LTS Node.js**：在 Debian 之上从 nodejs.org 官方发布包安装当前最新 LTS 版本的 Node.js 与 npm（当前为 Node.js 26.15.0 / npm 11.21.3），并用 `SHASUMS256.txt` 校验，不再使用 Debian 仓库自带的旧版 Node.js。
 - **最新稳定版 Python**：安装 Astral `python-build-standalone` 提供的当前最新稳定版 CPython 3.15.3（由官方 python.org 源码构建），使用 release 的 `SHA256SUMS` 校验，自带 pip 26.3.1 以及 ssl、sqlite3、lzma、zstd、ctypes 等标准库扩展。
 - **OpenJDK 25 LTS**：通过 Debian 官方仓库安装 `openjdk-25-jdk-headless`（当前 25.0.5.1），提供 `java`、`javac`、`jar` 等 Java 开发工具。
@@ -122,14 +123,36 @@ docker run --rm -p 8080:8080 ghcr.io/expliyh/opencode-docker:latest \
 - 第一个参数为 `tui`：移除该参数并执行 `opencode`，启动交互式 TUI。
 - 其他参数：原样传给 `opencode`，例如 `--version`、`--help` 或自定义的 `serve --hostname 0.0.0.0 --port 8080`。
 
+## 镜像分层
+
+为了减少升级时的下载量，`Dockerfile` 按软件和更新频率把镜像拆成以下独立层（从底到顶）：
+
+| 层 | 内容 | 更新行为 |
+| --- | --- | --- |
+| Debian 基础层 | 官方 `debian:13-slim` | 与其他 Debian 13 镜像共享；仅基础镜像更新时变化 |
+| 系统与 CLI 工具层 | `bash`、`git`、`gh`、`curl`、`openssh-client`、`ripgrep`、`jq` 等及默认目录 | 仅该层变化时重新下载 |
+| JDK 层 | `openjdk-25-jdk-headless` | JDK 升级只替换这一层 |
+| Python 层 | `/opt/python` 下的 Python 3.15.3 与 pip | Python 升级只替换这一层 |
+| Node.js 层 | `/usr/local` 下的 Node.js LTS 与 npm | Node.js 升级只替换这一层 |
+| OpenCode 层 | `/usr/local/bin/opencode` | OpenCode 新版本发布只替换这一层（变化最频繁） |
+| 入口脚本层 | `docker-entrypoint.sh` | 极小，通常不变 |
+
+Docker 拉取镜像时只会下载 digest 发生变化的层，未变化的层会直接复用本地已有数据。例如 OpenCode 发布新版本时，只会重新下载 OpenCode 层，不会重新下载 JDK、Python、Node.js 或系统工具层。
+
+可以运行下面的命令查看各层大小：
+
+```bash
+docker history ghcr.io/expliyh/opencode-docker:latest
+```
+
 ## 镜像标签
 
 | 标签 | 说明 |
 | --- | --- |
 | `latest` | 最新稳定版 |
 | `2` | 最新 `2.x` 稳定版 |
-| `2.5` | 最新 `2.5.x` 稳定版 |
-| `2.5.1` | 精确版本号 |
+| `2.6` | 最新 `2.6.x` 稳定版 |
+| `2.6.0` | 精确版本号 |
 | `sha-<短提交>` | 触发本次构建的本仓库提交 |
 
 自动任务只构建稳定版，因此会更新 `latest`、主版本和次版本标签。手动指定预发布版本（如 `2.6.0-rc.1`）时，只推送精确版本标签和 `sha-<短提交>` 标签。
@@ -214,7 +237,7 @@ REQUESTED_VERSION=2.5.1 bash scripts/resolve-version.sh
 ```text
 .
 ├── .github/workflows/docker.yml   # 定时检查、测试、多架构构建与发布
-├── Dockerfile                     # 官方 Debian 13 + apt 依赖 + Python 独立发行版 + Node.js LTS + JDK + OpenCode
+├── Dockerfile                     # 官方 Debian 13，按基础工具/JDK/Python/Node.js/OpenCode 分层
 ├── docker-entrypoint.sh           # 默认启动无头服务器，支持 tui 快捷参数
 ├── compose.yaml                   # 使用默认无头模式的 Compose 示例
 ├── .env.example                   # Compose 环境变量示例

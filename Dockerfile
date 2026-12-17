@@ -32,8 +32,9 @@ ENV BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 \
     OPENCODE_DISABLE_AUTOUPDATE=true \
     HOME=/root
 
-# Runtime libraries for the Bun-compiled OpenCode binary and Node.js, the JDK,
-# plus the tools a coding agent commonly needs inside the container.
+# Layer: base runtime libraries, CLI tools and default directories.
+# Kept separate from JDK, Python, Node.js and OpenCode so updating any of those
+# only replaces its own layer instead of re-downloading this one.
 # hadolint ignore=DL3008
 RUN set -eux; \
     apt-get update; \
@@ -48,18 +49,32 @@ RUN set -eux; \
       libatomic1 \
       libgcc-s1 \
       libstdc++6 \
-      openjdk-25-jdk-headless \
       openssh-client \
       ripgrep \
       tini \
       xz-utils; \
+    rm -rf /var/lib/apt/lists/*; \
+    mkdir -p \
+      /workspace \
+      /root/.config/opencode \
+      /root/.local/share/opencode \
+      /root/.local/state/opencode \
+      /root/.cache/opencode
+
+# Layer: OpenJDK 25 LTS. A JDK upgrade only replaces this layer, not the base
+# tools, Python, Node.js or OpenCode layers below/above it.
+# hadolint ignore=DL3008
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends \
+      openjdk-25-jdk-headless; \
     rm -rf /var/lib/apt/lists/*
 
 # Bash is installed above; use it with pipefail for the remaining build steps.
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
-# Install CPython from Astral's python-build-standalone release (built from the
-# official python.org source) into /opt/python and expose it on PATH.
+# Layer: CPython. Install Astral's python-build-standalone release (built from
+# the official python.org source) into /opt/python and expose it on PATH.
 # PYTHON_VERSION is the CPython version; PYTHON_BUILD is the python-build-standalone
 # release tag that contains the matching prebuilt archive for both architectures.
 # hadolint ignore=DL3003
@@ -103,7 +118,8 @@ RUN set -eux; \
     python --version; \
     pip3 --version
 
-# Install the latest Node.js LTS release from nodejs.org on top of Debian.
+# Layer: Node.js LTS. Installed from nodejs.org in its own layer so upgrading
+# Node.js does not re-download Python, JDK, base tools or OpenCode.
 # NODE_VERSION=lts resolves the latest LTS line at build time; pin a major,
 # major.minor, or exact version via --build-arg NODE_VERSION=26.15.0 if needed.
 # hadolint ignore=DL3003
@@ -147,8 +163,9 @@ RUN set -eux; \
     node --version; \
     npm --version
 
-# Download the official upstream release binary and verify it against the
-# release's published SHA256SUMS before installing it.
+# Layer: OpenCode. Download the official upstream release binary and verify it
+# against the release's published SHA256SUMS before installing it. This is the
+# fastest-changing layer; an OpenCode upgrade only replaces this layer.
 # hadolint ignore=DL3003
 RUN set -eux; \
     test -n "${OPENCODE_VERSION}" || { echo "OPENCODE_VERSION build-arg is required" >&2; exit 1; }; \
@@ -176,17 +193,9 @@ RUN set -eux; \
     trap - EXIT; \
     opencode --version
 
-# Default locations used by OpenCode. Users can mount volumes over these paths
-# to persist sessions, configuration and caches.
-RUN mkdir -p \
-      /workspace \
-      /root/.config/opencode \
-      /root/.local/share/opencode \
-      /root/.local/state/opencode \
-      /root/.cache/opencode
-
 WORKDIR /workspace
 
+# Layer: container entrypoint (tiny, changes rarely).
 COPY --chmod=0755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
 # Running the image without arguments starts the headless server:
