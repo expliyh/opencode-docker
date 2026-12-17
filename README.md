@@ -127,17 +127,17 @@ docker run --rm -p 8080:8080 ghcr.io/expliyh/opencode-docker:latest \
 
 为了减少升级时的下载量，`Dockerfile` 按软件和更新频率把镜像拆成以下独立层（从底到顶）：
 
-| 层 | 内容 | 更新行为 |
-| --- | --- | --- |
-| Debian 基础层 | 官方 `debian:13-slim` | 与其他 Debian 13 镜像共享；仅基础镜像更新时变化 |
-| 系统与 CLI 工具层 | `bash`、`git`、`gh`、`curl`、`openssh-client`、`ripgrep`、`jq` 等及默认目录 | 仅该层变化时重新下载 |
-| JDK 层 | `openjdk-25-jdk-headless` | JDK 升级只替换这一层 |
-| Python 层 | `/opt/python` 下的 Python 3.15.3 与 pip | Python 升级只替换这一层 |
-| Node.js 层 | `/usr/local` 下的 Node.js LTS 与 npm | Node.js 升级只替换这一层 |
-| OpenCode 层 | `/usr/local/bin/opencode` | OpenCode 新版本发布只替换这一层（变化最频繁） |
-| 入口脚本层 | `docker-entrypoint.sh` | 极小，通常不变 |
+| 层 | 当前 amd64 压缩大小（约） | 内容 | 更新行为 |
+| --- | --- | --- | --- |
+| Debian 基础层 | 28.5 MB | 官方 `debian:13-slim` | 与其他 Debian 13 镜像共享；仅基础镜像更新时变化 |
+| 系统与 CLI 工具层 | 52.8 MB | `bash`、`git`、`gh`、`curl`、`openssh-client`、`ripgrep`、`jq` 等及默认目录 | 仅该层变化时重新下载 |
+| JDK 层 | 168.6 MB | `openjdk-25-jdk-headless` | JDK 升级只替换这一层 |
+| Python 层 | 71.6 MB | `/opt/python` 下的 Python 3.15.3 与 pip | Python 升级只替换这一层 |
+| Node.js 层 | 62.9 MB | `/usr/local` 下的 Node.js LTS 与 npm | Node.js 升级只替换这一层 |
+| OpenCode 层 | 127.0 MB | `/usr/local/bin/opencode` | OpenCode 新版本发布只替换这一层（变化最频繁） |
+| 入口脚本层 | < 0.01 MB | `docker-entrypoint.sh` | 通常不变 |
 
-Docker 拉取镜像时只会下载 digest 发生变化的层，未变化的层会直接复用本地已有数据。例如 OpenCode 发布新版本时，只会重新下载 OpenCode 层，不会重新下载 JDK、Python、Node.js 或系统工具层。
+当前 amd64 全部层合计约 511 MB（压缩后），Docker 拉取镜像时只会下载 digest 发生变化的层，未变化的层会直接复用本地已有数据。例如 OpenCode 发布新版本时，只会重新下载约 127 MB 的 OpenCode 层，不会重新下载 JDK、Python、Node.js 或系统工具层。层大小会随软件版本变化，可通过 `docker history` 查看实际值。
 
 可以运行下面的命令查看各层大小：
 
