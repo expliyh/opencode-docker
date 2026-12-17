@@ -2,12 +2,12 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
 # Community image for OpenCode (https://github.com/anomalyco/opencode).
-# The OpenCode version is injected at build time from an official upstream release.
-# Use the official Node.js LTS image (currently Node 26 "Lithium") on Debian 13 (trixie).
-# Override NODE_VERSION at build time to pin a specific Node.js major/minor/version.
-ARG NODE_VERSION=lts
-FROM node:${NODE_VERSION}-trixie-slim
+# Use the official Debian 13 (trixie) slim image and install every dependency in
+# this Dockerfile so the toolchain can be upgraded or extended independently.
+ARG DEBIAN_VERSION=13
+FROM debian:${DEBIAN_VERSION}-slim
 
+ARG NODE_VERSION=lts
 ARG OPENCODE_VERSION
 ARG TARGETARCH
 ARG IMAGE_SOURCE=https://github.com/expliyh/opencode-docker
@@ -46,8 +46,56 @@ RUN set -eux; \
       openssh-client \
       python3 \
       ripgrep \
-      tini; \
+      tini \
+      xz-utils; \
     rm -rf /var/lib/apt/lists/*
+
+# Bash is installed above; use it with pipefail for the remaining build steps.
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
+# Install the latest Node.js LTS release from nodejs.org on top of Debian.
+# NODE_VERSION=lts resolves the latest LTS line at build time; pin a major,
+# major.minor, or exact version via --build-arg NODE_VERSION=26.15.0 if needed.
+# hadolint ignore=DL3003
+RUN set -eux; \
+    case "${NODE_VERSION}" in \
+      lts|v[0-9]*|[0-9]*) ;; \
+      *) echo "Invalid NODE_VERSION: ${NODE_VERSION}" >&2; exit 1 ;; \
+    esac; \
+    requested="${NODE_VERSION#v}"; \
+    printf '%s\n' "${requested}" | grep -Eq '^(lts|[0-9]+(\.[0-9]+){0,2})$' || { \
+      echo "Invalid NODE_VERSION: ${NODE_VERSION}" >&2; exit 1; \
+    }; \
+    case "${TARGETARCH}" in \
+      amd64) node_arch="x64" ;; \
+      arm64) node_arch="arm64" ;; \
+      *) echo "Unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    tmp_dir="$(mktemp -d)"; \
+    trap 'rm -rf "${tmp_dir}"' EXIT; \
+    curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors \
+      "https://nodejs.org/dist/index.json" -o "${tmp_dir}/index.json"; \
+    node_version="$(jq -r --arg requested "${requested}" 'if $requested == "lts" then [.[] | select(.lts != false)][0].version elif ($requested | test("^[0-9]+\\.[0-9]+\\.[0-9]+$")) then [.[] | select(.version == "v" + $requested)][0].version else [.[] | select(.version | startswith("v" + $requested + "."))][0].version end // empty' "${tmp_dir}/index.json")"; \
+    printf '%s\n' "${node_version}" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || { \
+      echo "Could not resolve Node.js version for NODE_VERSION=${NODE_VERSION}" >&2; exit 1; \
+    }; \
+    tarball="node-${node_version}-linux-${node_arch}.tar.xz"; \
+    node_base_url="https://nodejs.org/dist/${node_version}"; \
+    curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors \
+      "${node_base_url}/${tarball}" -o "${tmp_dir}/${tarball}"; \
+    curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors \
+      "${node_base_url}/SHASUMS256.txt" -o "${tmp_dir}/SHASUMS256.txt"; \
+    ( \
+      cd "${tmp_dir}"; \
+      awk -v tarball="${tarball}" '$2 == tarball { print }' SHASUMS256.txt > "SHASUMS256.${tarball}"; \
+      test -s "SHASUMS256.${tarball}"; \
+      sha256sum -c "SHASUMS256.${tarball}"; \
+    ); \
+    tar -xJf "${tmp_dir}/${tarball}" -C /usr/local --strip-components=1 --no-same-owner; \
+    rm -rf "${tmp_dir}"; \
+    trap - EXIT; \
+    node --version; \
+    npm --version
 
 # Download the official upstream release binary and verify it against the
 # release's published SHA256SUMS before installing it.
