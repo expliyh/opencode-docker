@@ -20,14 +20,19 @@ fi
 echo "  version: ${actual}"
 
 docker run --rm --entrypoint sh "$image" -ec '
-  for cmd in bash git curl jq rg node npm python3 gh; do
+  for cmd in bash git curl jq rg node npm python python3 pip3 gh java javac jar; do
     command -v "$cmd" >/dev/null 2>&1 || { echo "missing tool: $cmd" >&2; exit 1; }
   done
   git --version
   node --version
+  npm --version
   python3 --version
+  pip3 --version
+  java -version
+  javac -version
   rg --version | head -n 1
   gh --version | head -n 1
+  python3 -c "import ssl, sqlite3, ctypes, lzma, bz2, zlib, uuid, decimal, venv, compression.zstd, curses, readline; print(\"python stdlib modules OK\")"
 '
 
 docker run --rm "$image" --help >/dev/null

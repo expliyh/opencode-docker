@@ -3,7 +3,7 @@
 [![Build OpenCode Docker image](https://github.com/expliyh/opencode-docker/actions/workflows/docker.yml/badge.svg)](https://github.com/expliyh/opencode-docker/actions/workflows/docker.yml)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 
-自动跟踪 [OpenCode](https://github.com/anomalyco/opencode) 上游稳定版，基于官方 Debian 13（trixie）slim 镜像构建，并在其上安装最新 LTS Node.js 与所需依赖，推送多架构（`linux/amd64`、`linux/arm64`）Docker 镜像。镜像默认以无头服务器（`opencode serve`）方式运行，发布在 GitHub Container Registry：
+自动跟踪 [OpenCode](https://github.com/anomalyco/opencode) 上游稳定版，基于官方 Debian 13（trixie）slim 镜像构建，并在其上安装最新 LTS Node.js、最新稳定版 Python、OpenJDK 25 LTS 与所需依赖，推送多架构（`linux/amd64`、`linux/arm64`）Docker 镜像。镜像默认以无头服务器（`opencode serve`）方式运行，发布在 GitHub Container Registry：
 
 ```text
 ghcr.io/expliyh/opencode-docker
@@ -16,11 +16,13 @@ ghcr.io/expliyh/opencode-docker
 
 - **默认无头服务器**：容器不带参数启动时自动执行 `opencode serve --hostname 0.0.0.0 --port 4096` 并声明暴露 `4096` 端口，适合直接部署为常驻服务。
 - **自动跟踪新版本**：定时读取 npm 上 `@opencode/cli` 的 `latest` 版本，并校验对应的 GitHub Release 及必需资产。
-- **官方 Debian 基础镜像**：直接使用 `debian:13-slim`，不依赖第三方衍生基础镜像；所有工具都在本仓库的 `Dockerfile` 中显式安装，后续升级或增删依赖只需修改 `apt-get install` 列表或构建参数。
+- **官方 Debian 基础镜像**：最终镜像直接使用 `debian:13-slim`，不依赖第三方衍生基础镜像；所有工具都在本仓库的 `Dockerfile` 中显式安装，后续升级或增删依赖只需修改 `apt-get install` 列表或构建参数。
 - **最新 LTS Node.js**：在 Debian 之上从 nodejs.org 官方发布包安装当前最新 LTS 版本的 Node.js 与 npm（当前为 Node.js 26.15.0 / npm 11.21.3），并用 `SHASUMS256.txt` 校验，不再使用 Debian 仓库自带的旧版 Node.js。
+- **最新稳定版 Python**：从 python.org 官方源码包构建当前最新稳定版 Python 3.15.3，校验 SHA-256，启用共享库与 pip，并安装 ssl、sqlite3、lzma、zstd、ctypes 等标准库扩展模块所需依赖。
+- **OpenJDK 25 LTS**：通过 Debian 官方仓库安装 `openjdk-25-jdk-headless`（当前 25.0.5.1），提供 `java`、`javac`、`jar` 等 Java 开发工具。
 - **多架构**：一次构建同时发布 `linux/amd64` 和 `linux/arm64`；基于 Debian 13 的 glibc 环境，amd64 使用 `baseline` 二进制以兼容较老的 CPU，arm64 使用 `arm64` 二进制。
-- **完整性校验**：下载上游二进制后，使用 Release 中的 `SHA256SUMS` 校验通过才会打包。
-- **开箱即用的工具**：除 OpenCode 和 Node.js LTS 外，还包含 `git`、`gh`、`bash`、`curl`、`openssh-client`、`ripgrep`、`jq`、`python3` 等常用开发工具。
+- **完整性校验**：Python 源码使用 SHA-256 校验，上游二进制使用 Release 中的 `SHA256SUMS` 校验通过才会打包。
+- **开箱即用的工具**：除 OpenCode、Node.js LTS、Python 和 JDK 外，还包含 `git`、`gh`、`bash`、`curl`、`openssh-client`、`ripgrep`、`jq` 等常用开发工具。
 - **发布前冒烟测试**：先构建 amd64 镜像并检查版本、工具、`--help` 以及默认无头服务器能否正常启动并响应请求，通过后才推送多架构镜像。
 - **供应链信息**：发布时附带 BuildKit provenance（`mode=max`）和 SBOM，并校验远端 manifest 同时包含 amd64 和 arm64。
 - **不重复构建**：定时任务发现当前版本镜像已存在时自动跳过；手动触发可用 `force` 强制重建。
@@ -108,8 +110,10 @@ docker run --rm -p 8080:8080 ghcr.io/expliyh/opencode-docker:latest \
 | 基础系统 | 官方 `debian:13-slim`（trixie，glibc），由 `ARG DEBIAN_VERSION=13` 控制 |
 | 主程序 | 上游官方发布的 OpenCode 二进制（`/usr/local/bin/opencode`） |
 | Node.js 环境 | 从 nodejs.org 官方发布包安装的最新 LTS Node.js 与 npm（当前 Node.js 26.15.0 / npm 11.21.3） |
-| 运行时依赖 | `libatomic1`、`libgcc-s1`、`libstdc++6`、`ripgrep`（供 Node.js、Bun 编译的二进制和搜索工具使用） |
-| 开发工具 | `bash`、`git`、`gh`（GitHub CLI）、`curl`、`openssh-client`、`jq`、`less`、`python3`、`ca-certificates`、`xz-utils` |
+| Python 环境 | 从 python.org 官方源码构建的 Python 3.15.3 与 pip（`/usr/local/bin/python3`，含 ssl、sqlite3、lzma、zstd、ctypes、venv 等模块） |
+| JDK 环境 | Debian 官方仓库的 `openjdk-25-jdk-headless`（OpenJDK 25 LTS，当前 25.0.5.1），提供 `java`、`javac`、`jar`、`jshell` 等 |
+| 运行时依赖 | `libatomic1`、`libgcc-s1`、`libstdc++6`、`ripgrep`，以及 Python 所需的 `libssl3t64`、`libffi8`、`libsqlite3-0`、`liblzma5`、`libzstd1` 等 |
+| 开发工具 | `bash`、`git`、`gh`（GitHub CLI）、`curl`、`openssh-client`、`jq`、`less`、`ca-certificates`、`xz-utils` |
 | 进程管理 | `tini`，作为 PID 1 回收僵尸进程并转发信号 |
 
 镜像入口点为 `tini -- /usr/local/bin/docker-entrypoint.sh`，并声明了 `EXPOSE 4096`：
@@ -171,7 +175,7 @@ Fork 本仓库后无需修改工作流：镜像名会自动取 `ghcr.io/<你的 
 
 ## 本地构建
 
-需要 Docker Buildx。构建参数 `OPENCODE_VERSION` 为必填项；`NODE_VERSION` 默认是 `lts`（每次构建时从 nodejs.org 解析当前最新 LTS，当前为 Node.js 26.15.0），也可以指定主版本（如 `24`、`26`）或精确版本：
+需要 Docker Buildx。构建参数 `OPENCODE_VERSION` 为必填项；`NODE_VERSION` 默认是 `lts`（每次构建时从 nodejs.org 解析当前最新 LTS，当前为 Node.js 26.15.0），也可以指定主版本（如 `24`、`26`）或精确版本；`PYTHON_VERSION` 默认是 `3.15.3`，切换版本时需要同时在 `Dockerfile` 或 `--build-arg` 中更新 `PYTHON_SHA256`（取自 python.org 对应版本的 Release 页面）：
 
 ```bash
 docker buildx build \
@@ -210,7 +214,7 @@ REQUESTED_VERSION=2.5.1 bash scripts/resolve-version.sh
 ```text
 .
 ├── .github/workflows/docker.yml   # 定时检查、测试、多架构构建与发布
-├── Dockerfile                     # 官方 Debian 13 + apt 依赖 + Node.js LTS + OpenCode
+├── Dockerfile                     # 官方 Debian 13 + apt 依赖 + Python 源码构建 + Node.js LTS + JDK + OpenCode
 ├── docker-entrypoint.sh           # 默认启动无头服务器，支持 tui 快捷参数
 ├── compose.yaml                   # 使用默认无头模式的 Compose 示例
 ├── .env.example                   # Compose 环境变量示例
@@ -228,10 +232,11 @@ REQUESTED_VERSION=2.5.1 bash scripts/resolve-version.sh
 - **拉取镜像返回 `unauthorized` 或 `denied`**：确认 GHCR 包已设为 Public；如果是私有包，先执行 `echo "$GH_TOKEN" | docker login ghcr.io -u <用户名> --password-stdin`。
 - **上游改了二进制资产名导致构建失败**：`scripts/resolve-version.sh` 会提前检查 `SHA256SUMS`、`opencode-linux-x64-baseline.tar.gz`、`opencode-linux-arm64.tar.gz`，错误信息会列出缺失的资产，按上游新命名更新脚本和 `Dockerfile` 即可。
 - **需要额外工具**：在 `Dockerfile` 的 `apt-get install` 列表中追加 Debian 包名，提交后工作流会自动重建并覆盖 `latest`。
+- **如何升级 Python / JDK**：升级 Python 时修改 `Dockerfile` 顶部的 `PYTHON_VERSION` 和 `PYTHON_SHA256`（SHA-256 见 python.org 对应版本的 Release 页面）；升级 JDK 时把 `openjdk-25-jdk-headless` 替换为所需的 Debian 包。两者变更提交后都会自动触发重建。
 - **GHCR 包名**：工作流使用 `ghcr.io/<owner>/<repo>`，即包名与本仓库同名；重命名仓库后包名也会随之变化。
 
 ## 许可证
 
 - 本仓库的构建脚本、工作流和文档：**GNU Affero General Public License v3.0 only（AGPL-3.0-only）**，见 [LICENSE](LICENSE)。
 - OpenCode 及其二进制：MIT License，版权归 Anomaly 及贡献者所有，见 [anomalyco/opencode](https://github.com/anomalyco/opencode)。
-- 镜像中包含的 Debian 软件包遵循各自的许可证。
+- 镜像中包含的 Debian 软件包、Node.js、Python 与 OpenJDK 遵循各自的许可证。

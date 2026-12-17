@@ -5,6 +5,58 @@
 # Use the official Debian 13 (trixie) slim image and install every dependency in
 # this Dockerfile so the toolchain can be upgraded or extended independently.
 ARG DEBIAN_VERSION=13
+ARG PYTHON_VERSION=3.15.3
+ARG PYTHON_SHA256=56662f9aa410e0477977b21dcda5f81884e5e0083c915e7259d2f4ccde4fb1a8
+
+# ---- Stage 1: build Python from the official python.org source release ----
+FROM debian:${DEBIAN_VERSION}-slim AS python-builder
+
+ARG PYTHON_VERSION
+ARG PYTHON_SHA256
+
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
+# Build dependencies for CPython and its standard-library extension modules.
+# hadolint ignore=DL3008,DL3003
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends \
+      build-essential \
+      ca-certificates \
+      curl \
+      libbz2-dev \
+      libexpat1-dev \
+      libffi-dev \
+      liblzma-dev \
+      libncurses-dev \
+      libreadline-dev \
+      libsqlite3-dev \
+      libssl-dev \
+      libzstd-dev \
+      pkg-config \
+      uuid-dev \
+      xz-utils \
+      zlib1g-dev; \
+    rm -rf /var/lib/apt/lists/*; \
+    tmp_dir="$(mktemp -d)"; \
+    trap 'rm -rf "${tmp_dir}"' EXIT; \
+    curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors \
+      "https://www.python.org/ftp/python/${PYTHON_VERSION}/Python-${PYTHON_VERSION}.tar.xz" \
+      -o "${tmp_dir}/Python-${PYTHON_VERSION}.tar.xz"; \
+    printf '%s  %s\n' "${PYTHON_SHA256}" "${tmp_dir}/Python-${PYTHON_VERSION}.tar.xz" | sha256sum -c -; \
+    tar -xJf "${tmp_dir}/Python-${PYTHON_VERSION}.tar.xz" -C "${tmp_dir}"; \
+    cd "${tmp_dir}/Python-${PYTHON_VERSION}"; \
+    ./configure \
+      --prefix=/usr/local \
+      --enable-shared \
+      --with-ensurepip=install \
+      LDFLAGS="-Wl,-rpath=/usr/local/lib"; \
+    make -j"$(nproc)"; \
+    make install; \
+    rm -rf "${tmp_dir}"; \
+    trap - EXIT
+
+# ---- Stage 2: final runtime image based on the official Debian image ----
 FROM debian:${DEBIAN_VERSION}-slim
 
 ARG NODE_VERSION=lts
@@ -14,7 +66,7 @@ ARG IMAGE_SOURCE=https://github.com/expliyh/opencode-docker
 ARG REVISION=unknown
 
 LABEL org.opencontainers.image.title="opencode-docker" \
-      org.opencontainers.image.description="Community multi-arch Docker image for OpenCode on Debian 13 with Node.js LTS, built from official upstream releases" \
+      org.opencontainers.image.description="Community multi-arch Docker image for OpenCode on Debian 13 with Node.js LTS, Python and JDK, built from official upstream releases" \
       org.opencontainers.image.version="${OPENCODE_VERSION}" \
       org.opencontainers.image.revision="${REVISION}" \
       org.opencontainers.image.source="${IMAGE_SOURCE}" \
@@ -28,8 +80,8 @@ ENV BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 \
     OPENCODE_DISABLE_AUTOUPDATE=true \
     HOME=/root
 
-# Runtime libraries for the Bun-compiled OpenCode binary plus the tools a
-# coding agent commonly needs inside the container.
+# Runtime libraries for Python, Node.js, JDK and the Bun-compiled OpenCode
+# binary, plus the tools a coding agent commonly needs inside the container.
 # hadolint ignore=DL3008
 RUN set -eux; \
     apt-get update; \
@@ -42,17 +94,37 @@ RUN set -eux; \
       jq \
       less \
       libatomic1 \
+      libbz2-1.0 \
+      libexpat1 \
+      libffi8 \
       libgcc-s1 \
+      liblzma5 \
+      libncursesw6 \
+      libreadline8t64 \
+      libsqlite3-0 \
+      libssl3t64 \
       libstdc++6 \
+      libuuid1 \
+      libzstd1 \
+      openjdk-25-jdk-headless \
       openssh-client \
-      python3 \
       ripgrep \
       tini \
-      xz-utils; \
+      xz-utils \
+      zlib1g; \
     rm -rf /var/lib/apt/lists/*
 
 # Bash is installed above; use it with pipefail for the remaining build steps.
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
+# Install Python built from the official python.org source in stage 1.
+COPY --from=python-builder /usr/local /usr/local
+RUN set -eux; \
+    ldconfig; \
+    ln -sf /usr/local/bin/python3 /usr/local/bin/python; \
+    python3 --version; \
+    python --version; \
+    pip3 --version
 
 # Install the latest Node.js LTS release from nodejs.org on top of Debian.
 # NODE_VERSION=lts resolves the latest LTS line at build time; pin a major,

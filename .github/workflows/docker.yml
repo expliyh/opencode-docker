@@ -211,7 +211,7 @@ jobs:
             type=sha,format=short,prefix=sha-
           labels: |
             org.opencontainers.image.title=opencode-docker
-            org.opencontainers.image.description=Community multi-arch Docker image for OpenCode on Debian 13 with Node.js LTS, built from official upstream releases
+            org.opencontainers.image.description=Community multi-arch Docker image for OpenCode on Debian 13 with Node.js LTS, Python and JDK, built from official upstream releases
             org.opencontainers.image.version=${{ needs.resolve.outputs.version }}
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.licenses=AGPL-3.0-only
