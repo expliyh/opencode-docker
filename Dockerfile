@@ -6,59 +6,11 @@
 # this Dockerfile so the toolchain can be upgraded or extended independently.
 ARG DEBIAN_VERSION=13
 ARG PYTHON_VERSION=3.15.3
-ARG PYTHON_SHA256=56662f9aa410e0477977b21dcda5f81884e5e0083c915e7259d2f4ccde4fb1a8
-
-# ---- Stage 1: build Python from the official python.org source release ----
-FROM debian:${DEBIAN_VERSION}-slim AS python-builder
-
-ARG PYTHON_VERSION
-ARG PYTHON_SHA256
-
-SHELL ["/bin/bash", "-o", "pipefail", "-c"]
-
-# Build dependencies for CPython and its standard-library extension modules.
-# hadolint ignore=DL3008,DL3003
-RUN set -eux; \
-    apt-get update; \
-    apt-get install -y --no-install-recommends \
-      build-essential \
-      ca-certificates \
-      curl \
-      libbz2-dev \
-      libexpat1-dev \
-      libffi-dev \
-      liblzma-dev \
-      libncurses-dev \
-      libreadline-dev \
-      libsqlite3-dev \
-      libssl-dev \
-      libzstd-dev \
-      pkg-config \
-      uuid-dev \
-      xz-utils \
-      zlib1g-dev; \
-    rm -rf /var/lib/apt/lists/*; \
-    tmp_dir="$(mktemp -d)"; \
-    trap 'rm -rf "${tmp_dir}"' EXIT; \
-    curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors \
-      "https://www.python.org/ftp/python/${PYTHON_VERSION}/Python-${PYTHON_VERSION}.tar.xz" \
-      -o "${tmp_dir}/Python-${PYTHON_VERSION}.tar.xz"; \
-    printf '%s  %s\n' "${PYTHON_SHA256}" "${tmp_dir}/Python-${PYTHON_VERSION}.tar.xz" | sha256sum -c -; \
-    tar -xJf "${tmp_dir}/Python-${PYTHON_VERSION}.tar.xz" -C "${tmp_dir}"; \
-    cd "${tmp_dir}/Python-${PYTHON_VERSION}"; \
-    ./configure \
-      --prefix=/usr/local \
-      --enable-shared \
-      --with-ensurepip=install \
-      LDFLAGS="-Wl,-rpath=/usr/local/lib"; \
-    make -j"$(nproc)"; \
-    make install; \
-    rm -rf "${tmp_dir}"; \
-    trap - EXIT
-
-# ---- Stage 2: final runtime image based on the official Debian image ----
+ARG PYTHON_BUILD=20261215
 FROM debian:${DEBIAN_VERSION}-slim
 
+ARG PYTHON_VERSION
+ARG PYTHON_BUILD
 ARG NODE_VERSION=lts
 ARG OPENCODE_VERSION
 ARG TARGETARCH
@@ -80,8 +32,8 @@ ENV BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 \
     OPENCODE_DISABLE_AUTOUPDATE=true \
     HOME=/root
 
-# Runtime libraries for Python, Node.js, JDK and the Bun-compiled OpenCode
-# binary, plus the tools a coding agent commonly needs inside the container.
+# Runtime libraries for the Bun-compiled OpenCode binary and Node.js, the JDK,
+# plus the tools a coding agent commonly needs inside the container.
 # hadolint ignore=DL3008
 RUN set -eux; \
     apt-get update; \
@@ -94,34 +46,59 @@ RUN set -eux; \
       jq \
       less \
       libatomic1 \
-      libbz2-1.0 \
-      libexpat1 \
-      libffi8 \
       libgcc-s1 \
-      liblzma5 \
-      libncursesw6 \
-      libreadline8t64 \
-      libsqlite3-0 \
-      libssl3t64 \
       libstdc++6 \
-      libuuid1 \
-      libzstd1 \
       openjdk-25-jdk-headless \
       openssh-client \
       ripgrep \
       tini \
-      xz-utils \
-      zlib1g; \
+      xz-utils; \
     rm -rf /var/lib/apt/lists/*
 
 # Bash is installed above; use it with pipefail for the remaining build steps.
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
-# Install Python built from the official python.org source in stage 1.
-COPY --from=python-builder /usr/local /usr/local
+# Install CPython from Astral's python-build-standalone release (built from the
+# official python.org source) into /opt/python and expose it on PATH.
+# PYTHON_VERSION is the CPython version; PYTHON_BUILD is the python-build-standalone
+# release tag that contains the matching prebuilt archive for both architectures.
+# hadolint ignore=DL3003
 RUN set -eux; \
-    ldconfig; \
-    ln -sf /usr/local/bin/python3 /usr/local/bin/python; \
+    printf '%s\n' "${PYTHON_VERSION}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { \
+      echo "Invalid PYTHON_VERSION: ${PYTHON_VERSION}" >&2; exit 1; \
+    }; \
+    printf '%s\n' "${PYTHON_BUILD}" | grep -Eq '^[0-9]{8}$' || { \
+      echo "Invalid PYTHON_BUILD: ${PYTHON_BUILD}" >&2; exit 1; \
+    }; \
+    case "${TARGETARCH}" in \
+      amd64) python_arch="x86_64" ;; \
+      arm64) python_arch="aarch64" ;; \
+      *) echo "Unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    python_tag="cpython-${PYTHON_VERSION}+${PYTHON_BUILD}"; \
+    asset="${python_tag}-${python_arch}-unknown-linux-gnu-install_only.tar.gz"; \
+    asset_url="${asset//+/%2B}"; \
+    pbs_base_url="https://github.com/astral-sh/python-build-standalone/releases/download/${PYTHON_BUILD}"; \
+    tmp_dir="$(mktemp -d)"; \
+    trap 'rm -rf "${tmp_dir}"' EXIT; \
+    curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors \
+      "${pbs_base_url}/${asset_url}" -o "${tmp_dir}/${asset}"; \
+    curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors \
+      "${pbs_base_url}/SHA256SUMS" -o "${tmp_dir}/SHA256SUMS"; \
+    ( \
+      cd "${tmp_dir}"; \
+      awk -v asset="${asset}" '$2 == asset || $2 == "*" asset { print }' SHA256SUMS > "SHA256SUMS.${asset}"; \
+      test -s "SHA256SUMS.${asset}"; \
+      sha256sum -c "SHA256SUMS.${asset}"; \
+    ); \
+    mkdir -p /opt/python; \
+    tar -xzf "${tmp_dir}/${asset}" -C /opt/python --strip-components=1 --no-same-owner; \
+    rm -rf "${tmp_dir}"; \
+    trap - EXIT; \
+    ln -sf /opt/python/bin/python3 /usr/local/bin/python3; \
+    ln -sf /opt/python/bin/python3 /usr/local/bin/python; \
+    ln -sf /opt/python/bin/pip3 /usr/local/bin/pip3; \
+    ln -sf /opt/python/bin/pip3 /usr/local/bin/pip; \
     python3 --version; \
     python --version; \
     pip3 --version
