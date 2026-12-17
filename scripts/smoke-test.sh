@@ -32,4 +32,37 @@ docker run --rm --entrypoint sh "$image" -ec '
 
 docker run --rm "$image" --help >/dev/null
 
+# The image must start the headless server by default when no command is given.
+password="smoke-test-password"
+container_id="$(docker run -d \
+  -e OPENCODE_PASSWORD="$password" \
+  -p 127.0.0.1::4096 \
+  "$image")"
+cleanup() {
+  docker rm -f "$container_id" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+ready_url=""
+for _ in $(seq 1 30); do
+  if [[ "$(docker inspect -f '{{.State.Running}}' "$container_id" 2>/dev/null || echo false)" != "true" ]]; then
+    break
+  fi
+  port="$(docker port "$container_id" 4096/tcp 2>/dev/null | head -n 1 | sed 's/.*://')" || true
+  if [[ -n "$port" ]] && curl -fsS --max-time 2 \
+    -u "opencode:${password}" \
+    "http://127.0.0.1:${port}/api/info" >/dev/null 2>&1; then
+    ready_url="http://127.0.0.1:${port}/api/info"
+    break
+  fi
+  sleep 1
+done
+
+if [[ -z "$ready_url" ]]; then
+  echo "error: default command did not start a reachable headless server" >&2
+  docker logs "$container_id" >&2 || true
+  exit 1
+fi
+echo "  default headless server: ${ready_url}"
+
 echo "Smoke test passed for ${image} (${expected})"

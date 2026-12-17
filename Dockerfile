@@ -87,5 +87,10 @@ RUN mkdir -p \
 
 WORKDIR /workspace
 
-# tini reaps zombie processes and forwards signals when OpenCode runs as PID 1.
-ENTRYPOINT ["tini", "--", "opencode"]
+COPY --chmod=0755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+
+# Running the image without arguments starts the headless server:
+#   opencode serve --hostname 0.0.0.0 --port 4096
+# Append `tui` to start the interactive terminal UI instead.
+EXPOSE 4096
+ENTRYPOINT ["tini", "--", "/usr/local/bin/docker-entrypoint.sh"]

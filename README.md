@@ -3,7 +3,7 @@
 [![Build OpenCode Docker image](https://github.com/expliyh/opencode-docker/actions/workflows/docker.yml/badge.svg)](https://github.com/expliyh/opencode-docker/actions/workflows/docker.yml)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 
-自动跟踪 [OpenCode](https://github.com/anomalyco/opencode) 上游稳定版，构建并推送多架构（`linux/amd64`、`linux/arm64`）Docker 镜像的仓库。镜像发布在 GitHub Container Registry：
+自动跟踪 [OpenCode](https://github.com/anomalyco/opencode) 上游稳定版，构建并推送多架构（`linux/amd64`、`linux/arm64`）Docker 镜像的仓库。镜像默认以无头服务器（`opencode serve`）方式运行，发布在 GitHub Container Registry：
 
 ```text
 ghcr.io/expliyh/opencode-docker
@@ -14,36 +14,26 @@ ghcr.io/expliyh/opencode-docker
 
 ## 特性
 
+- **默认无头服务器**：容器不带参数启动时自动执行 `opencode serve --hostname 0.0.0.0 --port 4096` 并声明暴露 `4096` 端口，适合直接部署为常驻服务。
 - **自动跟踪新版本**：定时读取 npm 上 `@opencode/cli` 的 `latest` 版本，并校验对应的 GitHub Release 及必需资产。
 - **多架构**：一次构建同时发布 `linux/amd64` 和 `linux/arm64`；amd64 使用 `baseline-musl` 二进制以兼容较老的 CPU，arm64 使用 `arm64-musl` 二进制。
 - **完整性校验**：下载上游二进制后，使用 Release 中的 `SHA256SUMS` 校验通过才会打包。
 - **开箱即用的工具**：除 OpenCode 外，还包含 `git`、`gh`、`bash`、`curl`、`openssh-client`、`ripgrep`、`jq`、`nodejs`/`npm`、`python3` 等常用开发工具。
-- **发布前冒烟测试**：先构建 amd64 镜像并运行版本、工具和 `--help` 检查，通过后才推送多架构镜像。
+- **发布前冒烟测试**：先构建 amd64 镜像并检查版本、工具、`--help` 以及默认无头服务器能否正常启动并响应请求，通过后才推送多架构镜像。
 - **供应链信息**：发布时附带 BuildKit provenance（`mode=max`）和 SBOM，并校验远端 manifest 同时包含 amd64 和 arm64。
 - **不重复构建**：定时任务发现当前版本镜像已存在时自动跳过；手动触发可用 `force` 强制重建。
 
 ## 快速开始
 
-### 交互式 TUI
+### 默认模式：无头服务器
 
-```bash
-docker run -it --rm \
-  -v "$PWD:/workspace" \
-  -v opencode-data:/root/.local/share/opencode \
-  -v opencode-config:/root/.config/opencode \
-  -e ANTHROPIC_API_KEY \
-  ghcr.io/expliyh/opencode-docker:latest
+镜像不带参数运行时默认执行：
+
+```text
+opencode serve --hostname 0.0.0.0 --port 4096
 ```
 
-- 必须带 `-it`，否则无法启动交互界面。
-- 镜像默认工作目录是 `/workspace`，上面把当前目录挂载了进去。
-- 模型提供方的密钥可以通过 `-e` 传入，也可以使用 `--env-file .env`。不带 `-e` 值时会从当前 shell 读取同名环境变量。
-- `opencode-data` 保存会话数据库，`opencode-config` 保存全局配置；删除容器后仍然保留。
-- 在 Linux 上，镜像默认以 `root` 运行（与上游官方镜像一致），容器在挂载目录里新建的文件会属于 `root`。如介意属主，可在宿主机侧调整权限，或自行在 Dockerfile 中切换为非 root 用户。
-
-### 无头服务器（`opencode serve`）
-
-可以直接用 `docker run`：
+因此直接启动容器即可作为无头服务器使用，不需要在镜像名后追加 `serve` 参数：
 
 ```bash
 docker run -d --name opencode \
@@ -54,8 +44,7 @@ docker run -d --name opencode \
   -v opencode-data:/root/.local/share/opencode \
   -v opencode-config:/root/.config/opencode \
   -v "$PWD:/workspace" \
-  ghcr.io/expliyh/opencode-docker:latest \
-  serve --hostname 0.0.0.0 --port 4096
+  ghcr.io/expliyh/opencode-docker:latest
 ```
 
 检查服务是否就绪：
@@ -65,9 +54,9 @@ curl -u opencode:replace-with-a-long-random-password http://127.0.0.1:4096/api/i
 ```
 
 > [!IMPORTANT]
-> 容器内 `opencode serve` 必须监听 `0.0.0.0` 才能从宿主机访问；`OPENCODE_PASSWORD` 用于固定密码，不设置时每次启动都会生成新密码。
+> `OPENCODE_PASSWORD` 用于固定密码，不设置时每次启动都会生成新密码并打印在容器日志中。默认命令已经监听 `0.0.0.0`；如果手动传入 `serve` 参数，默认参数会被整体替换，此时需要自己写上 `--hostname 0.0.0.0`（例如 `serve --hostname 0.0.0.0 --port 8080`）。
 
-或者使用仓库里的 Compose 配置：
+也可以使用仓库里的 Compose 配置，它同样依赖镜像的默认命令：
 
 ```bash
 cp .env.example .env
@@ -79,11 +68,35 @@ docker compose logs -f
 
 `compose.yaml` 默认只绑定 `127.0.0.1:4096`，需要对外提供服务时请在前面加反向代理。停止服务使用 `docker compose down`，数据卷会保留。
 
-### 查看版本
+### 交互式 TUI
+
+需要终端界面时，在镜像名后追加 `tui` 参数即可去掉默认的 `serve` 参数并启动 `opencode`：
 
 ```bash
+docker run -it --rm \
+  -v "$PWD:/workspace" \
+  -v opencode-data:/root/.local/share/opencode \
+  -v opencode-config:/root/.config/opencode \
+  -e ANTHROPIC_API_KEY \
+  ghcr.io/expliyh/opencode-docker:latest tui
+```
+
+- 必须带 `-it`，否则无法启动交互界面。
+- 镜像默认工作目录是 `/workspace`，上面把当前目录挂载了进去。
+- 模型提供方的密钥可以通过 `-e` 传入，也可以使用 `--env-file .env`。不带 `-e` 值时会从当前 shell 读取同名环境变量。
+- `opencode-data` 保存会话数据库，`opencode-config` 保存全局配置；删除容器后仍然保留。
+- 在 Linux 上，镜像默认以 `root` 运行（与上游官方镜像一致），容器在挂载目录里新建的文件会属于 `root`。如介意属主，可在宿主机侧调整权限，或自行在 Dockerfile 中切换为非 root 用户。
+
+### 查看版本与其他命令
+
+```bash
+# 查看版本
 docker run --rm ghcr.io/expliyh/opencode-docker:latest --version
 # opencode v2.5.1（以实际最新版本为准）
+
+# 自定义服务器监听参数（会替换默认的 serve 参数）
+docker run --rm -p 8080:8080 ghcr.io/expliyh/opencode-docker:latest \
+  serve --hostname 0.0.0.0 --port 8080
 ```
 
 ## 镜像包含内容
@@ -96,7 +109,11 @@ docker run --rm ghcr.io/expliyh/opencode-docker:latest --version
 | 开发工具 | `bash`、`git`、`github-cli`、`curl`、`openssh-client`、`jq`、`less`、`nodejs`、`npm`、`python3`、`ca-certificates` |
 | 进程管理 | `tini`，作为 PID 1 回收僵尸进程并转发信号 |
 
-镜像入口点为 `tini -- opencode`，因此 `docker run ... <镜像> serve --hostname 0.0.0.0 --port 4096` 会直接执行 `opencode serve ...`。
+镜像入口点为 `tini -- /usr/local/bin/docker-entrypoint.sh`，并声明了 `EXPOSE 4096`：
+
+- 不带参数：执行 `opencode serve --hostname 0.0.0.0 --port 4096`。
+- 第一个参数为 `tui`：移除该参数并执行 `opencode`，启动交互式 TUI。
+- 其他参数：原样传给 `opencode`，例如 `--version`、`--help` 或自定义的 `serve --hostname 0.0.0.0 --port 8080`。
 
 ## 镜像标签
 
@@ -115,7 +132,7 @@ docker run --rm ghcr.io/expliyh/opencode-docker:latest --version
 工作流位于 [`.github/workflows/docker.yml`](.github/workflows/docker.yml)，触发方式：
 
 1. **定时任务**：每天每 6 小时的第 23 分钟（UTC，`23 */6 * * *`）检查一次。
-2. **推送到 `main`**：当 `Dockerfile`、工作流或 `scripts/` 变化时，重新构建并覆盖当前最新版本对应的标签，用于让基础镜像和工具链更新生效。
+2. **推送到 `main`**：当 `Dockerfile`、入口脚本、工作流或 `scripts/` 变化时，重新构建并覆盖当前最新版本对应的标签，用于让基础镜像、默认启动行为和工具链更新生效。
 3. **Pull Request**：只构建 amd64 测试镜像并跑冒烟测试，不推送任何镜像，也不使用写权限。
 4. **手动触发**：在 Actions 页面选择 `Build OpenCode Docker image` → `Run workflow`。
 
@@ -190,7 +207,8 @@ REQUESTED_VERSION=2.5.1 bash scripts/resolve-version.sh
 .
 ├── .github/workflows/docker.yml   # 定时检查、测试、多架构构建与发布
 ├── Dockerfile                     # Alpine + 上游 OpenCode 二进制
-├── compose.yaml                   # opencode serve 的 Compose 示例
+├── docker-entrypoint.sh           # 默认启动无头服务器，支持 tui 快捷参数
+├── compose.yaml                   # 使用默认无头模式的 Compose 示例
 ├── .env.example                   # Compose 环境变量示例
 ├── scripts/
 │   ├── resolve-version.sh         # 解析版本并校验上游 Release 资产
@@ -202,6 +220,7 @@ REQUESTED_VERSION=2.5.1 bash scripts/resolve-version.sh
 
 ## 常见问题
 
+- **如何进入交互式 TUI**：在镜像名后加 `tui` 并带 `-it`，例如 `docker run -it --rm ghcr.io/expliyh/opencode-docker:latest tui`。
 - **拉取镜像返回 `unauthorized` 或 `denied`**：确认 GHCR 包已设为 Public；如果是私有包，先执行 `echo "$GH_TOKEN" | docker login ghcr.io -u <用户名> --password-stdin`。
 - **上游改了二进制资产名导致构建失败**：`scripts/resolve-version.sh` 会提前检查 `SHA256SUMS`、`opencode-linux-x64-baseline-musl.tar.gz`、`opencode-linux-arm64-musl.tar.gz`，错误信息会列出缺失的资产，按上游新命名更新脚本和 `Dockerfile` 即可。
 - **需要额外工具**：在 `Dockerfile` 的 `apk add --no-cache` 列表中追加 Alpine 包，提交后工作流会自动重建并覆盖 `latest`。

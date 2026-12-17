@@ -22,12 +22,14 @@ on:
     paths:
       - "Dockerfile"
       - ".dockerignore"
+      - "docker-entrypoint.sh"
       - ".github/workflows/docker.yml"
       - "scripts/**"
   pull_request:
     paths:
       - "Dockerfile"
       - ".dockerignore"
+      - "docker-entrypoint.sh"
       - ".github/workflows/docker.yml"
       - "scripts/**"
 
