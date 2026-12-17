@@ -1,4 +1,5 @@
 # syntax=docker/dockerfile:1
+# check=skip=InvalidDefaultArgInFrom
 # SPDX-License-Identifier: AGPL-3.0-only
 
 # Community image for OpenCode (https://github.com/anomalyco/opencode).
