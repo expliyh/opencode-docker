@@ -3,8 +3,10 @@
 
 # Community image for OpenCode (https://github.com/anomalyco/opencode).
 # The OpenCode version is injected at build time from an official upstream release.
-ARG DEBIAN_VERSION=13
-FROM debian:${DEBIAN_VERSION}-slim
+# Use the official Node.js LTS image (currently Node 26 "Lithium") on Debian 13 (trixie).
+# Override NODE_VERSION at build time to pin a specific Node.js major/minor/version.
+ARG NODE_VERSION=lts
+FROM node:${NODE_VERSION}-trixie-slim
 
 ARG OPENCODE_VERSION
 ARG TARGETARCH
@@ -12,7 +14,7 @@ ARG IMAGE_SOURCE=https://github.com/expliyh/opencode-docker
 ARG REVISION=unknown
 
 LABEL org.opencontainers.image.title="opencode-docker" \
-      org.opencontainers.image.description="Community multi-arch Docker image for OpenCode on Debian 13, built from official upstream releases" \
+      org.opencontainers.image.description="Community multi-arch Docker image for OpenCode on Debian 13 with Node.js LTS, built from official upstream releases" \
       org.opencontainers.image.version="${OPENCODE_VERSION}" \
       org.opencontainers.image.revision="${REVISION}" \
       org.opencontainers.image.source="${IMAGE_SOURCE}" \
@@ -41,8 +43,6 @@ RUN set -eux; \
       less \
       libgcc-s1 \
       libstdc++6 \
-      nodejs \
-      npm \
       openssh-client \
       python3 \
       ripgrep \

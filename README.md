@@ -3,7 +3,7 @@
 [![Build OpenCode Docker image](https://github.com/expliyh/opencode-docker/actions/workflows/docker.yml/badge.svg)](https://github.com/expliyh/opencode-docker/actions/workflows/docker.yml)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 
-自动跟踪 [OpenCode](https://github.com/anomalyco/opencode) 上游稳定版，基于 Debian 13（trixie）构建并推送多架构（`linux/amd64`、`linux/arm64`）Docker 镜像的仓库。镜像默认以无头服务器（`opencode serve`）方式运行，发布在 GitHub Container Registry：
+自动跟踪 [OpenCode](https://github.com/anomalyco/opencode) 上游稳定版，基于 Debian 13（trixie）和官方最新 LTS Node.js 构建并推送多架构（`linux/amd64`、`linux/arm64`）Docker 镜像的仓库。镜像默认以无头服务器（`opencode serve`）方式运行，发布在 GitHub Container Registry：
 
 ```text
 ghcr.io/expliyh/opencode-docker
@@ -16,9 +16,10 @@ ghcr.io/expliyh/opencode-docker
 
 - **默认无头服务器**：容器不带参数启动时自动执行 `opencode serve --hostname 0.0.0.0 --port 4096` 并声明暴露 `4096` 端口，适合直接部署为常驻服务。
 - **自动跟踪新版本**：定时读取 npm 上 `@opencode/cli` 的 `latest` 版本，并校验对应的 GitHub Release 及必需资产。
+- **最新 LTS Node.js**：直接使用官方 `node:lts-trixie-slim` 镜像，内置当前最新 LTS 版本的 Node.js 与 npm（当前为 Node.js 26 “Lithium” / npm 11），不再使用 Debian 仓库自带的旧版 Node.js。
 - **多架构**：一次构建同时发布 `linux/amd64` 和 `linux/arm64`；基于 Debian 13 的 glibc 环境，amd64 使用 `baseline` 二进制以兼容较老的 CPU，arm64 使用 `arm64` 二进制。
 - **完整性校验**：下载上游二进制后，使用 Release 中的 `SHA256SUMS` 校验通过才会打包。
-- **开箱即用的工具**：除 OpenCode 外，还包含 `git`、`gh`、`bash`、`curl`、`openssh-client`、`ripgrep`、`jq`、`nodejs`/`npm`、`python3` 等常用开发工具。
+- **开箱即用的工具**：除 OpenCode 和 Node.js LTS 外，还包含 `git`、`gh`、`bash`、`curl`、`openssh-client`、`ripgrep`、`jq`、`python3` 等常用开发工具。
 - **发布前冒烟测试**：先构建 amd64 镜像并检查版本、工具、`--help` 以及默认无头服务器能否正常启动并响应请求，通过后才推送多架构镜像。
 - **供应链信息**：发布时附带 BuildKit provenance（`mode=max`）和 SBOM，并校验远端 manifest 同时包含 amd64 和 arm64。
 - **不重复构建**：定时任务发现当前版本镜像已存在时自动跳过；手动触发可用 `force` 强制重建。
@@ -103,10 +104,11 @@ docker run --rm -p 8080:8080 ghcr.io/expliyh/opencode-docker:latest \
 
 | 类别 | 内容 |
 | --- | --- |
-| 基础系统 | Debian 13（trixie）slim，glibc |
+| 基础系统 | `node:lts-trixie-slim`：Debian 13（trixie）slim + 官方最新 LTS Node.js，glibc |
 | 主程序 | 上游官方发布的 OpenCode 二进制（`/usr/local/bin/opencode`） |
+| Node.js 环境 | 基础镜像自带的 LTS Node.js 与 npm（当前 Node.js 26 / npm 11） |
 | 运行时依赖 | `libgcc-s1`、`libstdc++6`、`ripgrep`（供 Bun 编译的二进制和搜索工具使用） |
-| 开发工具 | `bash`、`git`、`gh`（GitHub CLI）、`curl`、`openssh-client`、`jq`、`less`、`nodejs`、`npm`、`python3`、`ca-certificates` |
+| 开发工具 | `bash`、`git`、`gh`（GitHub CLI）、`curl`、`openssh-client`、`jq`、`less`、`python3`、`ca-certificates` |
 | 进程管理 | `tini`，作为 PID 1 回收僵尸进程并转发信号 |
 
 镜像入口点为 `tini -- /usr/local/bin/docker-entrypoint.sh`，并声明了 `EXPOSE 4096`：
@@ -168,12 +170,13 @@ Fork 本仓库后无需修改工作流：镜像名会自动取 `ghcr.io/<你的 
 
 ## 本地构建
 
-需要 Docker Buildx。构建参数 `OPENCODE_VERSION` 为必填项：
+需要 Docker Buildx。构建参数 `OPENCODE_VERSION` 为必填项；`NODE_VERSION` 默认是 `lts`（当前为 Node.js 26），也可以指定其他 LTS 主版本（如 `24`）或精确版本：
 
 ```bash
 docker buildx build \
   --platform linux/amd64 \
   --build-arg OPENCODE_VERSION=2.5.1 \
+  --build-arg NODE_VERSION=lts \
   -t opencode-docker:2.5.1 \
   --load .
 
@@ -206,7 +209,7 @@ REQUESTED_VERSION=2.5.1 bash scripts/resolve-version.sh
 ```text
 .
 ├── .github/workflows/docker.yml   # 定时检查、测试、多架构构建与发布
-├── Dockerfile                     # Debian 13 + 上游 OpenCode 二进制
+├── Dockerfile                     # Debian 13 + Node.js LTS + 上游 OpenCode 二进制
 ├── docker-entrypoint.sh           # 默认启动无头服务器，支持 tui 快捷参数
 ├── compose.yaml                   # 使用默认无头模式的 Compose 示例
 ├── .env.example                   # Compose 环境变量示例
