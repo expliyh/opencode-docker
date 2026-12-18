@@ -9,22 +9,18 @@ elif [ "$1" = "tui" ]; then
   shift
 fi
 
-# Optional remote-pairing QR auto-refresh (disabled by default).
-# Pairing links are single-use and expire after about 5 minutes, so refresh every 4 minutes.
+# Optional remote-pairing QR generated once at startup (disabled by default).
+# Pairing links are single-use and expire after about 5 minutes; re-run
+# `opencode-pair` manually when a fresh code is needed.
 if [ "${1:-}" = "serve" ]; then
   case "${OPENCODE_PAIR_QR:-0}" in
     1|[Tt][Rr][Uu][Ee]|[Yy][Ee][Ss]|[Oo][Nn])
       pair_output="${OPENCODE_PAIR_QR_PATH:-/workspace/opencode-pair.png}"
       (
         sleep 5
-        while true; do
-          if /usr/local/bin/opencode-pair "$pair_output"; then
-            sleep 240
-          else
-            echo "opencode-pair: auto-generation failed; retrying in 30s" >&2
-            sleep 30
-          fi
-        done
+        if ! /usr/local/bin/opencode-pair "$pair_output"; then
+          echo "opencode-pair: startup generation failed; run 'opencode-pair' manually to try again" >&2
+        fi
       ) &
       ;;
   esac
