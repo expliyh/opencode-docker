@@ -12,6 +12,8 @@ services:
       - opencode-config:/root/.config/opencode
       - opencode-state:/root/.local/state/opencode
       - opencode-tunnel:/root/.local/share/opentunnel
+      - opencode-cache:/root/.cache/opencode
+      - opencode-gh:/root/.config/gh
       - ./workspace:/workspace
 
 volumes:
@@ -19,3 +21,5 @@ volumes:
   opencode-config:
   opencode-state:
   opencode-tunnel:
+  opencode-cache:
+  opencode-gh:
