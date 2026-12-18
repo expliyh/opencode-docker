@@ -80,13 +80,13 @@ docker run -it --rm \
 | 项目 | 内容 |
 | --- | --- |
 | 基础系统 | 官方 `debian:13-slim`（trixie，glibc） |
-| OpenCode | 上游最新稳定版（当前 `2.6.1`），上游官方二进制 |
+| OpenCode | 上游最新稳定版（当前 `2.6.3`），上游官方二进制 |
 | Node.js | 当前最新 LTS（当前 `26.15.0`）与 npm `11.21.3` |
 | Python | `3.15.3` 与 pip `26.3.1`，含 ssl、sqlite3、lzma、zstd、ctypes、venv 等标准库模块 |
 | JDK | OpenJDK 25 LTS headless（当前 `25.0.5.1`），提供 `java`、`javac`、`jar`、`jshell` |
 | 常用工具 | `bash`、`git`、`gh`、`curl`、`openssh-client`、`ripgrep`、`jq`、`less`、`qrencode`、`tini`、`xz-utils` |
 | 入口与端口 | 无参数时启动 `opencode serve`；追加 `tui` 启动交互界面；暴露 `4096/tcp` |
-| 镜像标签 | `latest`、`2`、`2.6`、`2.6.1`、`sha-<短提交>` |
+| 镜像标签 | `latest`、`2`、`2.6`、`2.6.3`、`sha-<短提交>` |
 
 自动任务只构建稳定版，因此会更新 `latest`、主版本和次版本标签。手动指定预发布版本（如 `2.6.0-rc.1`）时，只推送精确版本标签和 `sha-<短提交>` 标签。
 
@@ -104,7 +104,7 @@ docker run -it --rm \
 
 ```bash
 bash scripts/build.sh          # 使用最新稳定版 OpenCode
-bash scripts/build.sh 2.6.1    # 指定 OpenCode 版本
+bash scripts/build.sh 2.6.3    # 指定 OpenCode 版本
 ```
 
 `scripts/build.sh` 会读取 [`deps.toml`](deps.toml)，校验上游 Release 后构建 `linux/amd64` 镜像并运行冒烟测试；本地需要 Python 3.11+ 解析 TOML。
