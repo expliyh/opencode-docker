@@ -10,8 +10,12 @@ services:
     volumes:
       - opencode-data:/root/.local/share/opencode
       - opencode-config:/root/.config/opencode
+      - opencode-state:/root/.local/state/opencode
+      - opencode-tunnel:/root/.local/share/opentunnel
       - ./workspace:/workspace
 
 volumes:
   opencode-data:
   opencode-config:
+  opencode-state:
+  opencode-tunnel:

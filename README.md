@@ -25,6 +25,8 @@ docker run -d --name opencode \
   -e ANTHROPIC_API_KEY \
   -v opencode-data:/root/.local/share/opencode \
   -v opencode-config:/root/.config/opencode \
+  -v opencode-state:/root/.local/state/opencode \
+  -v opencode-tunnel:/root/.local/share/opentunnel \
   -v "$PWD:/workspace" \
   ghcr.io/expliyh/opencode-docker:latest
 ```
@@ -38,7 +40,8 @@ curl -u opencode:replace-with-a-long-random-password http://127.0.0.1:4096/api/i
 - 镜像默认工作目录为 `/workspace`，默认用户为 `root`。
 - `OPENCODE_PASSWORD` 用于固定密码；不设置时每次启动都会生成新密码并输出到日志。
 - 模型 API Key 可通过 `-e` 或 `--env-file .env` 传入。
-- 数据卷 `opencode-data` 保存会话，`opencode-config` 保存配置，删除容器后仍保留。
+- 数据卷 `opencode-data` 保存会话，`opencode-config` 保存配置与远程访问设置，`opencode-state` 保存服务状态，`opencode-tunnel` 保存 OpenTunnel 身份（保持远程配对地址不变）；删除容器后仍保留。
+- 远程配对可在容器内执行 `docker exec -it opencode opencode pair --remote --yes`。从 v2.5.x 升级到 v2.6+ 后旧 Cookie 配对失效，需要重新配对一次；容器重启后若远程隧道未恢复，可执行 `docker exec opencode opencode service start`。
 - 手动传入 `serve` 参数会替换默认参数，例如 `serve --hostname 0.0.0.0 --port 8080`。
 
 ### Docker Compose
@@ -61,6 +64,8 @@ docker run -it --rm \
   -v "$PWD:/workspace" \
   -v opencode-data:/root/.local/share/opencode \
   -v opencode-config:/root/.config/opencode \
+  -v opencode-state:/root/.local/state/opencode \
+  -v opencode-tunnel:/root/.local/share/opentunnel \
   -e ANTHROPIC_API_KEY \
   ghcr.io/expliyh/opencode-docker:latest tui
 ```
