@@ -81,7 +81,7 @@ docker run -it --rm \
 | --- | --- |
 | 基础系统 | 官方 `debian:13-slim`（trixie，glibc） |
 | OpenCode | 上游最新稳定版（当前 `2.6.3`），上游官方二进制 |
-| Node.js | 当前最新 LTS（当前 `26.15.0`）与 npm `11.21.3` |
+| Node.js | 当前最新 LTS（当前 `26.15.1`）与 npm `11.21.3` |
 | Python | `3.15.3` 与 pip `26.3.1`，含 ssl、sqlite3、lzma、zstd、ctypes、venv 等标准库模块 |
 | JDK | OpenJDK 25 LTS headless（当前 `25.0.5.1`），提供 `java`、`javac`、`jar`、`jshell` |
 | 常用工具 | `bash`、`git`、`gh`、`curl`、`openssh-client`、`ripgrep`、`jq`、`less`、`qrencode`、`tini`、`xz-utils` |
