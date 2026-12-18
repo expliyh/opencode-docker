@@ -20,7 +20,7 @@ fi
 echo "  version: ${actual}"
 
 docker run --rm --entrypoint sh "$image" -ec '
-  for cmd in bash git curl jq rg node npm python python3 pip3 gh java javac jar; do
+  for cmd in bash git curl jq rg node npm python python3 pip3 gh java javac jar qrencode opencode-pair; do
     command -v "$cmd" >/dev/null 2>&1 || { echo "missing tool: $cmd" >&2; exit 1; }
   done
   git --version

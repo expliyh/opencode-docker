@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Create an OpenCode remote pairing link and a PNG QR code.
+
+Runs `opencode pair --remote --yes` and writes a PNG QR code containing the
+same payload as the terminal QR, avoiding terminal font / glyph issues.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import urllib.parse
+from pathlib import Path
+
+DEFAULT_OUTPUT = "/workspace/opencode-pair.png"
+USAGE = """usage: opencode-pair [OUTPUT_PNG]
+
+Runs `opencode pair --remote --yes`, then writes a PNG QR code for the OpenCode app.
+The default output is /workspace/opencode-pair.png.
+"""
+
+ANSI_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+LINK_RE = re.compile(r"https?://[^\s\x1b\"'<>]+/auth/connect/[^\s\x1b\"'<>]+")
+
+
+def usage(code: int = 0) -> None:
+    stream = sys.stdout if code == 0 else sys.stderr
+    print(USAGE.rstrip(), file=stream)
+    raise SystemExit(code)
+
+
+def fail(message: str, code: int = 1) -> None:
+    print(f"error: {message}", file=sys.stderr)
+    raise SystemExit(code)
+
+
+def parse_pairing(output: str) -> tuple[str, str]:
+    clean = ANSI_RE.sub("", output)
+    links: list[str] = []
+    for match in LINK_RE.findall(clean):
+        link = match.rstrip(").,;")
+        if link not in links:
+            links.append(link)
+    if not links:
+        fail("no pairing link found in `opencode pair` output")
+
+    first = urllib.parse.urlsplit(links[0])
+    code = urllib.parse.unquote(first.path.rstrip("/").rsplit("/", 1)[-1])
+    if not code:
+        fail("pairing link does not contain a code")
+
+    urls: list[str] = []
+    for link in links:
+        parts = urllib.parse.urlsplit(link)
+        base = urllib.parse.urlunsplit((parts.scheme, parts.netloc, "", "", ""))
+        if base and base not in urls:
+            urls.append(base)
+
+    payload = json.dumps({"code": code, "urls": urls}, separators=(",", ":"), ensure_ascii=False)
+    return links[0], payload
+
+
+def main() -> None:
+    args = sys.argv[1:]
+    if args and args[0] in ("-h", "--help"):
+        usage(0)
+    if len(args) > 1:
+        usage(2)
+
+    output = Path(args[0]).expanduser() if args else Path(DEFAULT_OUTPUT)
+    output = output.resolve()
+    try:
+        output.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        fail(f"cannot create output directory {output.parent}: {exc}")
+
+    try:
+        pairing = subprocess.run(
+            ["opencode", "pair", "--remote", "--yes"],
+            stdout=subprocess.PIPE,
+            text=True,
+            check=False,
+        )
+    except FileNotFoundError:
+        fail("`opencode` was not found on PATH")
+
+    if pairing.returncode != 0:
+        if pairing.stdout:
+            sys.stderr.write(pairing.stdout)
+        fail(
+            f"`opencode pair --remote --yes` exited with status {pairing.returncode}",
+            pairing.returncode,
+        )
+
+    link, payload = parse_pairing(pairing.stdout)
+
+    try:
+        fd, tmp_name = tempfile.mkstemp(prefix=".opencode-pair-", suffix=".png", dir=str(output.parent))
+        os.close(fd)
+    except OSError as exc:
+        fail(f"cannot write to {output.parent}: {exc}")
+    tmp_path = Path(tmp_name)
+
+    try:
+        try:
+            qr = subprocess.run(
+                [
+                    "qrencode",
+                    "-t",
+                    "PNG",
+                    "-l",
+                    "M",
+                    "-s",
+                    "8",
+                    "-m",
+                    "4",
+                    "-o",
+                    str(tmp_path),
+                    payload,
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                check=False,
+            )
+        except FileNotFoundError:
+            fail("`qrencode` was not found on PATH")
+        if qr.returncode != 0:
+            detail = qr.stderr.strip() or qr.stdout.strip() or "unknown error"
+            fail(f"qrencode failed: {detail}")
+        try:
+            os.chmod(tmp_path, 0o644)
+            os.replace(tmp_path, output)
+        except OSError as exc:
+            fail(f"cannot write QR code to {output}: {exc}")
+    finally:
+        if tmp_path.exists():
+            tmp_path.unlink()
+
+    print("Pairing link (single-use, expires in about 5 minutes):")
+    print(f"  {link}")
+    print()
+    print("QR code PNG:")
+    print(f"  {output}")
+    print()
+    print("Scan the PNG with the OpenCode app or open the link directly. Delete the PNG after pairing.")
+
+
+if __name__ == "__main__":
+    main()

@@ -44,7 +44,7 @@ curl -u opencode:replace-with-a-long-random-password http://127.0.0.1:4096/api/i
 - 模型 API Key 可通过 `-e` 或 `--env-file .env` 传入。
 - 数据卷 `opencode-data` 保存会话，`opencode-config` 保存配置与远程访问设置，`opencode-state` 保存服务状态，`opencode-tunnel` 保存 OpenTunnel 身份（保持远程配对地址不变），`opencode-cache` 缓存插件与辅助二进制，`opencode-gh` 保存 GitHub CLI 登录；删除容器后仍保留。
 - 如需 SSH 或 Git 身份，可额外挂载 `~/.ssh:/root/.ssh:ro`、`~/.gitconfig:/root/.gitconfig:ro`；容器内全局 `npm`/`pip` 安装不会持久化，建议使用项目内环境或写入镜像依赖。
-- 远程配对可在容器内执行 `docker exec -it opencode opencode pair --remote --yes`。从 v2.5.x 升级到 v2.6+ 后旧 Cookie 配对失效，需要重新配对一次；容器重启后若远程隧道未恢复，可执行 `docker exec opencode opencode service start`。
+- 远程配对推荐执行 `docker exec -it opencode opencode-pair`：它会生成二维码 PNG 到 `/workspace/opencode-pair.png` 并打印配对链接（可传入自定义输出路径，避免网页终端方块字符乱码）。也可直接执行 `opencode pair --remote --yes`。从 v2.5.x 升级到 v2.6+ 后旧 Cookie 配对失效，需要重新配对一次；容器重启后若远程隧道未恢复，可执行 `docker exec opencode opencode service start`。
 - 手动传入 `serve` 参数会替换默认参数，例如 `serve --hostname 0.0.0.0 --port 8080`。
 
 ### Docker Compose
@@ -84,7 +84,7 @@ docker run -it --rm \
 | Node.js | 当前最新 LTS（当前 `26.15.0`）与 npm `11.21.3` |
 | Python | `3.15.3` 与 pip `26.3.1`，含 ssl、sqlite3、lzma、zstd、ctypes、venv 等标准库模块 |
 | JDK | OpenJDK 25 LTS headless（当前 `25.0.5.1`），提供 `java`、`javac`、`jar`、`jshell` |
-| 常用工具 | `bash`、`git`、`gh`、`curl`、`openssh-client`、`ripgrep`、`jq`、`less`、`tini`、`xz-utils` |
+| 常用工具 | `bash`、`git`、`gh`、`curl`、`openssh-client`、`ripgrep`、`jq`、`less`、`qrencode`、`tini`、`xz-utils` |
 | 入口与端口 | 无参数时启动 `opencode serve`；追加 `tui` 启动交互界面；暴露 `4096/tcp` |
 | 镜像标签 | `latest`、`2`、`2.6`、`2.6.1`、`sha-<短提交>` |
 

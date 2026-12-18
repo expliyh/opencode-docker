@@ -190,8 +190,9 @@ RUN set -eux; \
 
 WORKDIR /workspace
 
-# Layer: container entrypoint (tiny, changes rarely).
+# Layer: container entrypoint and helper tools (tiny, changes rarely).
 COPY --chmod=0755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+COPY --chmod=0755 opencode-pair /usr/local/bin/opencode-pair
 
 # Running the image without arguments starts the headless server:
 #   opencode serve --hostname 0.0.0.0 --port 4096

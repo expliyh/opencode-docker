@@ -24,6 +24,7 @@ on:
       - "deps.toml"
       - ".dockerignore"
       - "docker-entrypoint.sh"
+      - "opencode-pair"
       - ".github/workflows/docker.yml"
       - "scripts/**"
   pull_request:
@@ -32,6 +33,7 @@ on:
       - "deps.toml"
       - ".dockerignore"
       - "docker-entrypoint.sh"
+      - "opencode-pair"
       - ".github/workflows/docker.yml"
       - "scripts/**"
 

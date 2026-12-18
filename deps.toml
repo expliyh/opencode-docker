@@ -31,6 +31,7 @@ base = [
   "libgcc-s1",
   "libstdc++6",
   "openssh-client",
+  "qrencode",
   "ripgrep",
   "tini",
   "xz-utils",
