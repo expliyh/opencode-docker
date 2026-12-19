@@ -9,21 +9,17 @@ services:
       - .env
     volumes:
       - opencode-data:/root/.local/share/opencode
-      - opencode-config:/root/.config/opencode
+      - opencode-config-root:/root/.config
       - opencode-state:/root/.local/state/opencode
       - opencode-tunnel:/root/.local/share/opentunnel
       - opencode-cache:/root/.cache/opencode
-      - opencode-gh:/root/.config/gh
-      - opencode-git:/root/.config/git
       - opencode-ssh:/root/.ssh
       - ./workspace:/workspace
 
 volumes:
   opencode-data:
-  opencode-config:
+  opencode-config-root:
   opencode-state:
   opencode-tunnel:
   opencode-cache:
-  opencode-gh:
-  opencode-git:
   opencode-ssh:

@@ -24,12 +24,10 @@ docker run -d --name opencode \
   -e OPENCODE_PASSWORD="replace-with-a-long-random-password" \
   -e ANTHROPIC_API_KEY \
   -v opencode-data:/root/.local/share/opencode \
-  -v opencode-config:/root/.config/opencode \
+  -v opencode-config-root:/root/.config \
   -v opencode-state:/root/.local/state/opencode \
   -v opencode-tunnel:/root/.local/share/opentunnel \
   -v opencode-cache:/root/.cache/opencode \
-  -v opencode-gh:/root/.config/gh \
-  -v opencode-git:/root/.config/git \
   -v opencode-ssh:/root/.ssh \
   -v "$PWD:/workspace" \
   ghcr.io/expliyh/opencode-docker:latest
@@ -44,7 +42,7 @@ curl -u opencode:replace-with-a-long-random-password http://127.0.0.1:4096/api/i
 - 镜像默认工作目录为 `/workspace`，默认用户为 `root`。
 - `OPENCODE_PASSWORD` 用于固定密码；不设置时每次启动都会生成新密码并输出到日志。
 - 模型 API Key 可通过 `-e` 或 `--env-file .env` 传入。
-- 数据卷 `opencode-data` 保存会话，`opencode-config` 保存配置与远程访问设置，`opencode-state` 保存服务状态，`opencode-tunnel` 保存 OpenTunnel 身份（保持远程配对地址不变），`opencode-cache` 缓存插件与辅助二进制，`opencode-gh` 保存 GitHub CLI 登录，`opencode-git` 保存 Git 全局配置和 credential-store 凭据，`opencode-ssh` 保存 `/root/.ssh` 下的密钥、`config` 与 `known_hosts`；删除容器后仍保留。
+- 数据卷 `opencode-data` 保存会话，`opencode-config-root` 保存整个 `/root/.config`（OpenCode 配置与远程访问设置、`gh` 登录、Git 全局配置和 credential-store 凭据等），`opencode-state` 保存服务状态，`opencode-tunnel` 保存 OpenTunnel 身份（保持远程配对地址不变），`opencode-cache` 缓存插件与辅助二进制，`opencode-ssh` 保存 `/root/.ssh` 下的密钥、`config` 与 `known_hosts`；删除容器后仍保留。
 - 容器内全局 `npm`/`pip` 安装不会持久化，建议使用项目内环境或写入镜像依赖。
 - 远程配对推荐执行 `docker exec -it opencode opencode-pair`：它会生成二维码 PNG 到 `/workspace/opencode-pair.png` 并打印配对链接（可传入自定义输出路径，避免网页终端方块字符乱码）。也可直接执行 `opencode pair --remote --yes`。在 `.env` 设置 `OPENCODE_PAIR_QR=1` 后，启动时会自动生成一次该 PNG（可用 `OPENCODE_PAIR_QR_PATH` 修改路径），之后不会自动刷新，链接约 5 分钟内有效，过期后手动执行 `opencode-pair` 重新生成；启用后会开启 OpenTunnel 远程访问。从 v2.5.x 升级到 v2.6+ 后旧 Cookie 配对失效，需要重新配对一次；容器重启后若远程隧道未恢复，可执行 `docker exec opencode opencode service start`。
 - 手动传入 `serve` 参数会替换默认参数，例如 `serve --hostname 0.0.0.0 --port 8080`。
@@ -68,12 +66,10 @@ docker compose up -d
 docker run -it --rm \
   -v "$PWD:/workspace" \
   -v opencode-data:/root/.local/share/opencode \
-  -v opencode-config:/root/.config/opencode \
+  -v opencode-config-root:/root/.config \
   -v opencode-state:/root/.local/state/opencode \
   -v opencode-tunnel:/root/.local/share/opentunnel \
   -v opencode-cache:/root/.cache/opencode \
-  -v opencode-gh:/root/.config/gh \
-  -v opencode-git:/root/.config/git \
   -v opencode-ssh:/root/.ssh \
   -e ANTHROPIC_API_KEY \
   ghcr.io/expliyh/opencode-docker:latest tui
