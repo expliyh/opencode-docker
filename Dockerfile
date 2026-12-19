@@ -35,6 +35,7 @@ LABEL org.opencontainers.image.title="opencode-docker" \
 # trying to replace its own binary inside a running container.
 ENV BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 \
     OPENCODE_DISABLE_AUTOUPDATE=true \
+    GIT_CONFIG_GLOBAL=/root/.config/git/config \
     HOME=/root
 
 # Layer: base runtime libraries, CLI tools and default directories.
@@ -49,10 +50,14 @@ RUN set -eux; \
     rm -rf /var/lib/apt/lists/*; \
     mkdir -p \
       /workspace \
+      /root/.config/git \
       /root/.config/opencode \
       /root/.local/share/opencode \
       /root/.local/state/opencode \
-      /root/.cache/opencode
+      /root/.cache/opencode \
+      /root/.ssh; \
+    chmod 0700 /root/.ssh; \
+    ln -sfn /root/.config/git/credentials /root/.git-credentials
 
 # Layer: OpenJDK. A JDK upgrade only replaces this layer, not the base tools,
 # Python, Node.js or OpenCode layers below/above it.
